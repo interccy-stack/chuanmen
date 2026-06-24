@@ -1,0 +1,24 @@
+{
+  "id": "chuanmen",
+  "name": "串门",
+  "version": "0.9.1",
+  "type": "general",
+  "description": "建造一个串门工具，打开智能体窗口约束，左中右各一个独立智能体聊天窗口，两个Agent加上原生Agent，保留原生环境",
+  "description_i18n": {
+    "zh-CN": "左中右各一个独立智能体聊天窗口，你将同时与三个Agent对话"
+  },
+  "author": "0+1+2≠3 Team 115886",
+  "entry": {
+    "frontend": "ui/dist/index.js",
+    "backend": "plugin.py"
+  },
+  "min_version": "0.9.0",
+  "menu": {
+    "label": "串门",
+    "icon": "串",
+    "description": "同时与三个智能体对话，人可以分配任务给不同的智能体，支持文件浏览和消息收藏"
+  },
+  "meta": {
+    "category": "chat"
+  }
+}
