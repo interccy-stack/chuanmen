@@ -1,7 +1,7 @@
 {
   "id": "chuanmen",
   "name": "串门",
-  "version": "0.9.1",
+  "version": "0.12.5",
   "type": "general",
   "description": "建造一个串门工具，打开智能体窗口约束，左中右各一个独立智能体聊天窗口，两个Agent加上原生Agent，保留原生环境",
   "description_i18n": {

@@ -1,6 +1,6 @@
 # 串门 (Chuanmen)
 
-**版本**: 0.9.1
+**版本**: 0.12.5
 **作者**: 0+1+2≠3 Team 115886
 **最低 QwenPaw 版本**: 1.1.7
 
@@ -66,7 +66,7 @@
 ### 方法一：从 ZIP 文件安装
 
 ```bash
-qwenpaw plugin install chuanmen_v0.9.0.zip
+qwenpaw plugin install chuanmen.zip
 ```
 
 ### 方法二：从目录安装
@@ -85,7 +85,7 @@ qwenpaw plugin install /path/to/chuanmen
 
 ### 1. 打开串门
 
-安装后，在 QwenPaw 左侧菜单点击「串门」进入。
+安装后，在 QwenPaw 聊天窗口出现「串门」。
 
 ### 2. 选择智能体
 
@@ -106,6 +106,8 @@ qwenpaw plugin install /path/to/chuanmen
 - **鼠标拖拽**: 拖拽分隔条调整宽度
 - **键盘微调**: 点击分隔条后按 ←/→ 方向键
 - **收缩展开**: 点击 ◀ 收缩，点击 ▶ 展开
+- **展开全部**: 点击 ◀ 2个智能体窗口 ▶ 展开
+- **解锁全部**: 点击 ◀ 2个智能体窗口 ▶ 解锁
 
 ### 5. 使用消息队列
 
@@ -154,7 +156,7 @@ qwenpaw plugin install /path/to/chuanmen
 
 ## 版本历史
 
-### v0.9.0 (当前版本)
+### v0.12.5 (当前版本)
 
 - ✅ 三栏布局（左Agent + 中Agent + 右原生）
 - ✅ 动态获取智能体列表
@@ -168,7 +170,7 @@ qwenpaw plugin install /path/to/chuanmen
 - ✅ 拖拽调整栏宽
 - ✅ 键盘 ←/→ 微调栏宽
 - ✅ 收缩/展开功能
-- ✅ 侧边栏菜单注册
+- ✅ 展开全部/解锁全部功能
 
 ## 卸载方法
 

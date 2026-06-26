@@ -1,6 +1,6 @@
 (function() {
   /* ===== 版本信息 ===== */
-  var PLUGIN_VERSION = "0.9.1";           // 当前插件版本
+  var PLUGIN_VERSION = "0.12.5";           // 当前插件版本
   var MIN_HOST_VERSION = "0.9.0";         // 最低兼容的宿主版本
   var PLUGIN_ID = "chuanmen";             // 插件标识
 
@@ -50,11 +50,10 @@
     return;
   }
 
-  // 版本兼容性检查
-  var hostVersion = QP.host.version || QP.version || 'unknown';
-  if (!checkVersionCompatibility(hostVersion)) {
-    // 版本不兼容时显示警告但不阻止运行（可根据需要改为 return）
-    // return;
+  // 版本兼容性检查（静默模式，不打印错误）
+  var hostVersion = QP.host && QP.host.version ? QP.host.version : (QP.version || null);
+  if (hostVersion && compareVersions(hostVersion, MIN_HOST_VERSION) < 0) {
+    console.warn('[' + PLUGIN_ID + '] 宿主版本 ' + hostVersion + ' 低于最低要求 ' + MIN_HOST_VERSION);
   }
 
   var React = QP.host.React;
@@ -62,6 +61,209 @@
   var useState = React.useState;
   var useEffect = React.useEffect;
   var useRef = React.useRef;
+
+  /* ===== 国际化 (i18n) v0.10.4 ===== */
+  // 动态检测语言，响应系统语言变化
+  function getLang() {
+    var lang = navigator.language || navigator.userLanguage || 'zh-CN';
+    return lang.toLowerCase().startsWith('zh');
+  }
+  
+  var T = {
+    leftUnselected: '左:未选',
+    midUnselected: '中:未选',
+    rightNative: '右:原生',
+    expandAll: '展开全部',
+    collapseAll: '收起全部',
+    unlockAll: '解锁全部',
+    chat: '💬 聊天',
+    file: ' 文件',
+    msg: ' 消息',
+    like: ' 点赞',
+    follow: '❤️ 关注',
+    expandLeft: '▶ 展开',
+    expandMid: '▶ 展开',
+    selectAgent: '选择智能体',
+    selectDesc: '从系统智能体中选择一个开始对话',
+    selectPlaceholder: '-- 请选择 --',
+    lockAndStart: '🔒 锁定并开始',
+    loading: '加载中...',
+    loadFailed: '加载智能体列表失败',
+    searchFile: '🔍 搜索文件名...',
+    retry: '重试',
+    noFiles: '暂无文件',
+    fileName: '文件名',
+    fileSize: '大小',
+    fileDate: '修改时间',
+    download: '下载',
+    searchMsg: '搜索消息...',
+    send: '发送',
+    edit: '编辑',
+    delete: '删除',
+    save: '保存',
+    cancel: '取消',
+    noMessages: '暂无消息',
+    addMessage: '添加消息',
+    inputPlaceholder: '输入消息...',
+    sending: '发送中...',
+    stop: '停止',
+    voiceStart: '🎤 语音',
+    voiceStop: '⏹ 停止',
+    release: '释放',
+    scanQR: '扫码加入',
+    support: '支持作者',
+    hideMenu: '隐藏菜单',
+    showMenu: '显示菜单',
+    
+    // 英文版本
+    leftUnselected_en: 'L:None',
+    midUnselected_en: 'M:None',
+    rightNative_en: 'R:Native',
+    expandAll_en: 'Expand All',
+    collapseAll_en: 'Collapse All',
+    unlockAll_en: 'Unlock All',
+    chat_en: '💬 Chat',
+    file_en: ' File',
+    msg_en: ' Msg',
+    like_en: ' Like',
+    follow_en: '❤️ Follow',
+    selectAgent_en: 'Select Agent',
+    selectDesc_en: 'Select an agent to start',
+    selectPlaceholder_en: '-- Select --',
+    lockAndStart_en: '🔒 Lock & Start',
+    loading_en: 'Loading...',
+    loadFailed_en: 'Failed to load agents',
+    searchFile_en: '🔍 Search files...',
+    retry_en: 'Retry',
+    noFiles_en: 'No files',
+    fileName_en: 'Name',
+    fileSize_en: 'Size',
+    fileDate_en: 'Date',
+    download_en: 'Download',
+    searchMsg_en: 'Search messages...',
+    send_en: 'Send',
+    edit_en: 'Edit',
+    delete_en: 'Delete',
+    save_en: 'Save',
+    cancel_en: 'Cancel',
+    noMessages_en: 'No messages',
+    addMessage_en: 'Add Message',
+    inputPlaceholder_en: 'Type a message...',
+    sending_en: 'Sending...',
+    stop_en: 'Stop',
+    voiceStart_en: '🎤 Voice',
+    voiceStop_en: '⏹ Stop',
+    release_en: 'Release',
+    scanQR_en: 'Scan to Join',
+    support_en: 'Support Author',
+    hideMenu_en: 'Hide Menu',
+    showMenu_en: 'Show Menu',
+  };
+
+  // 动态翻译函数，响应系统语言变化
+  function t(key) {
+    var isZh = getLang();
+    var enKey = key + '_en';
+    if (isZh) {
+      return T[key] || key;
+    } else {
+      return T[enKey] || T[key] || key;
+    }
+  }
+
+  /* ===== localStorage 持久化 (v0.10.0 + v0.10.2 扩展) ===== */
+  var STORAGE_KEY = 'chuanmen_locked_v1';
+  var MSG_KEY = 'chuanmen_messages';
+
+  function loadLockedAgents() {
+    try {
+      var data = localStorage.getItem(STORAGE_KEY);
+      return data ? JSON.parse(data) : { left: null, mid: null };
+    } catch(e) { return { left: null, mid: null }; }
+  }
+
+  function saveLockedAgents(leftAgent, midAgent) {
+    try {
+      var data = {
+        left: leftAgent ? { id: leftAgent.id, name: leftAgent.name } : null,
+        mid: midAgent ? { id: midAgent.id, name: midAgent.name } : null
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      console.log('[chuanmen] saveLockedAgents:', data);
+    } catch(e) { console.error('[chuanmen] saveLockedAgents error:', e); }
+  }
+
+  function loadLockedAgents() {
+    try {
+      var data = localStorage.getItem(STORAGE_KEY);
+      var result = data ? JSON.parse(data) : { left: null, mid: null };
+      console.log('[chuanmen] loadLockedAgents:', result);
+      return result;
+    } catch(e) { console.error('[chuanmen] loadLockedAgents error:', e); return { left: null, mid: null }; }
+  }
+
+  function loadMessages(agentId) {
+    try {
+      var key = MSG_KEY + '_' + agentId;
+      var data = localStorage.getItem(key);
+      var result = data ? JSON.parse(data) : [];
+      console.log('[chuanmen] loadMessages:', key, result.length, 'msgs');
+      return result;
+    } catch(e) { console.error('[chuanmen] loadMessages error:', e); return []; }
+  }
+
+  function saveMessages(agentId, messages) {
+    try {
+      var key = MSG_KEY + '_' + agentId;
+      // 只保存最近100条，避免localStorage爆满
+      var trimmed = messages.slice(-100);
+      localStorage.setItem(key, JSON.stringify(trimmed));
+      console.log('[chuanmen] saveMessages:', key, trimmed.length, 'msgs');
+    } catch(e) { console.error('[chuanmen] saveMessages error:', e); }
+  }
+
+
+  /* ===== 金属质感按钮样式 (v0.10.1 新增) ===== */
+  var METAL_BTN = {
+    base: {
+      background: 'linear-gradient(180deg, #f8f9fa 0%, #e9ecef 100%)',
+      border: '1px solid #adb5bd',
+      borderRadius: '4px',
+      boxShadow: '0 1px 2px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.8)',
+      color: '#495057',
+      fontWeight: '500',
+      cursor: 'pointer',
+      transition: 'all 0.15s ease'
+    },
+    primary: {
+      background: 'linear-gradient(180deg, #4d7aff 0%, #2957ff 100%)',
+      border: '1px solid #1a47d9',
+      borderRadius: '4px',
+      boxShadow: '0 1px 2px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.2)',
+      color: '#fff',
+      fontWeight: '500',
+      cursor: 'pointer',
+      transition: 'all 0.15s ease'
+    },
+    danger: {
+      background: 'linear-gradient(180deg, #ff6b6b 0%, #ff4d4f 100%)',
+      border: '1px solid #d9363e',
+      borderRadius: '4px',
+      boxShadow: '0 1px 2px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.2)',
+      color: '#fff',
+      fontWeight: '500',
+      cursor: 'pointer',
+      transition: 'all 0.15s ease'
+    },
+    disabled: {
+      background: 'linear-gradient(180deg, #f5f5f5 0%, #e8e8e8 100%)',
+      border: '1px solid #d9d9d9',
+      borderRadius: '4px',
+      boxShadow: 'none',
+      color: '#bfbfbf',
+      cursor: 'not-allowed'
+    }
+  };
 
   /* ===== 工具函数 ===== */
   /**
@@ -274,7 +476,7 @@
     if (fErr) {
       return e('div', { style: { padding: '24px', textAlign: 'center', color: '#e8453a', fontSize: '14px' } },
         e('div', null, '⚠️ ' + fErr),
-        e('button', { onClick: function() { loadFiles(search); }, style: { marginTop: '12px', padding: '6px 16px', borderRadius: '6px', border: '1px solid #d9d9d9', background: '#fff', cursor: 'pointer', fontSize: '13px' } }, '重试')
+        e('button', { onClick: function() { loadFiles(search); }, style: Object.assign({}, METAL_BTN.base, { marginTop: '12px', padding: '6px 16px', fontSize: '13px' }) }, t('retry'))
       );
     }
 
@@ -285,7 +487,7 @@
         e('input', {
           value: search,
           onChange: function(ev) { setSearch(ev.target.value); },
-          placeholder: '🔍 搜索文件名...',
+          placeholder: getLang() ? '🔍 搜索文件名...' : '🔍 Search files...',
           style: { width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #d9d9d9', fontSize: '13px', outline: 'none', boxSizing: 'border-box' }
         }),
         e('div', { style: { fontSize: '11px', color: '#8f959e', marginTop: '6px' } }, '共 ' + total + ' 个文件')
@@ -295,7 +497,7 @@
         loading
           ? e('div', { style: { textAlign: 'center', color: '#8f959e', padding: '40px 0' } }, '扫描中...')
           : files.length === 0
-            ? e('div', { style: { textAlign: 'center', color: '#8f959e', padding: '40px 0' } }, search ? '未找到匹配文件' : '暂无文件')
+            ? e('div', { style: { textAlign: 'center', color: '#8f959e', padding: '40px 0' } }, search ? '未找到匹配文件' : t('noFiles'))
             : files.map(function(f, i) {
                 return e('div', {
                   key: i,
@@ -338,9 +540,9 @@
   function MessageList(props) {
     var agentId = props.agentId;
     var onSend = props.onSend;
-    var STORAGE_KEY = 'chuanmen_messages_' + agentId;
-    
-    var _messages = useState([]);
+
+    // 使用全局的 loadMessages/saveMessages 函数，保持键名一致
+    var _messages = useState(loadMessages(agentId));
     var messages = _messages[0], setMessages = _messages[1];
     var _input = useState('');
     var input = _input[0], setInput = _input[1];
@@ -348,34 +550,32 @@
     var search = _search[0], setSearch = _search[1];
     var _editing = useState(-1);
     var editing = _editing[0], setEditing = _editing[1];
-    
-    // 加载消息
-    useEffect(function() {
-      try {
-        var saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) setMessages(JSON.parse(saved));
-      } catch(e) { console.error('load messages error', e); }
-    }, [agentId]);
-    
-    // 保存消息到 localStorage
-    function saveMessages(msgs) {
+
+    // 保存消息到 localStorage（使用全局函数确保键名一致）
+    function localSaveMessages(msgs) {
       setMessages(msgs);
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(msgs)); } catch(e) {
-        alert('消息保存失败，localStorage 可能已满，请清理一些旧消息');
-      }
+      if (agentId) saveMessages(agentId, msgs);
     }
+
+    // agentId 变化时重新加载消息（确保持久化）
+    useEffect(function() {
+      if (agentId) {
+        var loaded = loadMessages(agentId);
+        if (loaded.length > 0) setMessages(loaded);
+      }
+    }, [agentId]);
     
     // 添加消息
     function addMessage() {
       if (!input.trim()) return;
       var newMsg = { id: Date.now(), text: input.trim(), time: new Date().toLocaleString() };
-      saveMessages([newMsg].concat(messages));
+      localSaveMessages([newMsg].concat(messages));
       setInput('');
     }
     
     // 删除消息
     function deleteMessage(id) {
-      saveMessages(messages.filter(function(m) { return m.id !== id; }));
+      localSaveMessages(messages.filter(function(m) { return m.id !== id; }));
     }
     
     // 编辑消息
@@ -386,7 +586,7 @@
     
     function saveEdit(id) {
       if (!input.trim()) return;
-      saveMessages(messages.map(function(m) { 
+      localSaveMessages(messages.map(function(m) { 
         return m.id === id ? Object.assign({}, m, { text: input.trim(), time: m.time + ' (已编辑)' }) : m; 
       }));
       setEditing(-1);
@@ -414,7 +614,7 @@
         e('div', { style: { fontSize: '14px', fontWeight: 600, marginBottom: '8px' } }, '📋 消息收藏 (' + messages.length + ')'),
         e('input', {
           type: 'text',
-          placeholder: '搜索消息...',
+          placeholder: t('searchMsg'),
           value: search,
           onChange: function(ev) { setSearch(ev.target.value); },
           style: { width: '100%', padding: '6px 10px', border: '1px solid #ddd', borderRadius: '4px', fontSize: '13px', boxSizing: 'border-box' }
@@ -431,10 +631,10 @@
         e('div', { style: { display: 'flex', gap: '8px', marginTop: '8px' } },
           editing >= 0
             ? [
-                e('button', { onClick: function() { saveEdit(editing); }, style: { flex: 1, padding: '6px', border: 'none', background: '#2957ff', color: '#fff', borderRadius: '4px', cursor: 'pointer', fontSize: '13px' } }, '保存'),
-                e('button', { onClick: cancelEdit, style: { flex: 1, padding: '6px', border: '1px solid #ddd', background: '#fff', borderRadius: '4px', cursor: 'pointer', fontSize: '13px' } }, '取消')
+                e('button', { onClick: function() { saveEdit(editing); }, style: Object.assign({}, METAL_BTN.primary, { flex: 1, padding: '6px', fontSize: '13px' }) }, t('save')),
+                e('button', { onClick: cancelEdit, style: Object.assign({}, METAL_BTN.base, { flex: 1, padding: '6px', fontSize: '13px' }) }, t('cancel'))
               ]
-            : e('button', { onClick: addMessage, disabled: !input.trim(), style: { flex: 1, padding: '6px', border: 'none', background: input.trim() ? '#2957ff' : '#ccc', color: '#fff', borderRadius: '4px', cursor: input.trim() ? 'pointer' : 'not-allowed', fontSize: '13px' } }, '保存消息')
+            : e('button', { onClick: addMessage, disabled: !input.trim(), style: Object.assign({}, input.trim() ? METAL_BTN.primary : METAL_BTN.disabled, { flex: 1, padding: '6px', fontSize: '13px' }) }, '保存消息')
         )
       ),
       // 消息列表
@@ -447,9 +647,9 @@
                 e('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#999' } },
                   e('span', null, msg.time),
                   e('div', { style: { display: 'flex', gap: '8px' } },
-                    e('button', { onClick: function() { sendToAgent(msg); }, style: { padding: '2px 8px', border: 'none', background: '#2957ff', color: '#fff', borderRadius: '3px', cursor: 'pointer', fontSize: '11px' } }, '发送'),
-                    e('button', { onClick: function() { startEdit(msg); }, style: { padding: '2px 8px', border: '1px solid #ddd', background: '#fff', borderRadius: '3px', cursor: 'pointer', fontSize: '11px' } }, '编辑'),
-                    e('button', { onClick: function() { deleteMessage(msg.id); }, style: { padding: '2px 8px', border: '1px solid #ff4d4f', background: '#fff', color: '#ff4d4f', borderRadius: '3px', cursor: 'pointer', fontSize: '11px' } }, '删除')
+                    e('button', { onClick: function() { sendToAgent(msg); }, style: Object.assign({}, METAL_BTN.primary, { padding: '2px 8px', fontSize: '11px' }) }, t('send')),
+                    e('button', { onClick: function() { startEdit(msg); }, style: Object.assign({}, METAL_BTN.base, { padding: '2px 8px', fontSize: '11px' }) }, t('edit')),
+                    e('button', { onClick: function() { deleteMessage(msg.id); }, style: Object.assign({}, METAL_BTN.danger, { padding: '2px 8px', fontSize: '11px' }) }, t('delete'))
                   )
                 )
               );
@@ -469,14 +669,14 @@
 
     return e('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', padding: '24px', background: '#f2f3f5' } },
       e('div', { style: { fontSize: '48px', marginBottom: '16px' } }, '🤖'),
-      e('div', { style: { fontSize: '16px', fontWeight: 600, color: '#1f2329', marginBottom: '8px' } }, '选择智能体'),
-      e('div', { style: { fontSize: '13px', color: '#8f959e', marginBottom: '24px' } }, '从系统智能体中选择一个开始对话'),
+      e('div', { style: { fontSize: '16px', fontWeight: 600, color: '#1f2329', marginBottom: '8px' } }, t('selectAgent')),
+      e('div', { style: { fontSize: '13px', color: '#8f959e', marginBottom: '24px' } }, t('selectDesc')),
       e('select', {
         value: selectedId,
         onChange: function(ev) { setSelectedId(ev.target.value); },
         style: { width: '100%', maxWidth: '240px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #d9d9d9', fontSize: '14px', background: '#fff', marginBottom: '16px' }
       },
-        e('option', { value: '', disabled: true }, '-- 请选择 --'),
+        e('option', { value: '', disabled: true }, t('selectPlaceholder')),
         available.map(function(a) {
           return e('option', { key: a.id, value: a.id }, a.name || a.id);
         })
@@ -493,7 +693,7 @@
           background: selectedId ? '#2957ff' : '#ccc', color: '#fff',
           fontSize: '14px', cursor: selectedId ? 'pointer' : 'not-allowed'
         }
-      }, '🔒 锁定并开始')
+      }, t('lockAndStart'))
     );
   }
 
@@ -607,7 +807,19 @@
   function ChatPanel(props) {
     var agent = props.agent;
     var onRelease = props.onRelease;
-    var _msgs = useState([]);
+    // 聊天消息持久化
+    var CHAT_KEY = 'chuanmen_chat_' + agent.id;
+    var _msgs = useState(function() {
+      try {
+        var saved = localStorage.getItem(CHAT_KEY);
+        if (saved) {
+          var parsed = JSON.parse(saved);
+          console.log('[chuanmen] Loaded', parsed.length, 'chat msgs for', agent.id);
+          return parsed;
+        }
+      } catch(e) {}
+      return [];
+    });
     var messages = _msgs[0], setMessages = _msgs[1];
     var _input = useState('');
     var input = _input[0], setInput = _input[1];
@@ -619,7 +831,15 @@
     var abortController = _abortController[0], setAbortController = _abortController[1];
     var _queue = useState([]);
     var queue = _queue[0], setQueue = _queue[1];
-    var _sessionId = useState('sess_' + agent.id + '_' + Date.now());
+    // sessionId 持久化：从 localStorage 加载或创建新的
+    var _sessionId = useState(function() {
+      var key = 'chuanmen_session_' + agent.id;
+      var saved = localStorage.getItem(key);
+      if (saved) return saved;
+      var newId = 'sess_' + agent.id + '_' + Date.now();
+      localStorage.setItem(key, newId);
+      return newId;
+    });
     var sessionId = _sessionId[0];
     var chatEndRef = useRef(null);
 
@@ -628,6 +848,18 @@
     var recognitionRef = useRef(null);
     var _recording = useState(false);
     var recording = _recording[0], setRecording = _recording[1];
+
+    // 保存聊天消息到 localStorage
+    useEffect(function() {
+      if (messages.length > 0) {
+        try {
+          // 只保存最近100条
+          var toSave = messages.slice(-100);
+          localStorage.setItem(CHAT_KEY, JSON.stringify(toSave));
+          console.log('[chuanmen] Saved', toSave.length, 'chat msgs for', agent.id);
+        } catch(e) { console.error('[chuanmen] Save chat msgs error:', e); }
+      }
+    }, [messages]);
 
     useEffect(function() {
       if (SpeechRecognition) {
@@ -886,7 +1118,7 @@
                   color: '#fff', fontSize: '14px', cursor: 'pointer',
                   flexShrink: 0
                 }
-              }, '停止')
+              }, t('stop'))
             : e('button', {
                 onClick: doSend,
                 disabled: !input.trim(),
@@ -896,7 +1128,7 @@
                   color: '#fff', fontSize: '14px', cursor: input.trim() ? 'pointer' : 'not-allowed',
                   flexShrink: 0
                 }
-              }, '发送')
+              }, t('send'))
         )
       )
     );
@@ -997,7 +1229,7 @@
         e('div', { style: { fontSize: '0.8rem', color: '#888', marginBottom: '0.8rem' } },
           label === '点赞' ? '扫码支持一下' : '扫码关注'),
         loading
-          ? e('div', { style: { width: '340px', height: '340px', maxWidth: '90%', background: '#f5f5f5', border: '2px dashed #ccc', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999', fontSize: '0.9rem', margin: '0 auto' } }, '加载中...')
+          ? e('div', { style: { width: '340px', height: '340px', maxWidth: '90%', background: '#f5f5f5', border: '2px dashed #ccc', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999', fontSize: '0.9rem', margin: '0 auto' } }, t('loading'))
           : qrUrl
             ? e('div', { style: { background: '#fff', borderRadius: '8px', padding: '4px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', display: 'inline-block', width: '100%', maxWidth: '380px' } },
                 e('img', { src: qrUrl, alt: '二维码', style: { width: '100%', height: 'auto', maxHeight: '360px', objectFit: 'contain', borderRadius: '6px', display: 'block' } })
@@ -1043,14 +1275,74 @@
     var collapsedMid = _collapsedMid[0], setCollapsedMid = _collapsedMid[1];
     var _savedWidths = useRef([1, 1, 1]);
     var containerRef = useRef(null);
+    var _collapsedAll = useState(false);
+    var collapsedAll = _collapsedAll[0], setCollapsedAll = _collapsedAll[1];
+    var _preCollapseWidths = useRef([1, 1, 1]);
+    // v0.10.5: 广告按钮状态
+    var _adButtonState = useState('chuanmen');
+    var adButtonText = _adButtonState[0], setAdButtonText = _adButtonState[1];
+
+    // 切换广告按钮文字
+    function toggleAdButton() {
+      setAdButtonText(adButtonText === 'chuanmen' ? '115886' : 'chuanmen');
+    }
+
+
+
+
+
+    // 语言跟随：定时检查 navigator.language 变化（每500ms）
+    var _langKey = useState(navigator.language);
+    var langKey = _langKey[0], setLangKey = _langKey[1];
+
+    useEffect(function() {
+      var timer = setInterval(function() {
+        var currentLang = navigator.language;
+        if (currentLang !== langKey) {
+          setLangKey(currentLang);
+        }
+      }, 500);
+      return function() { clearInterval(timer); };
+    }, [langKey]);
 
     useEffect(function() {
       fetchAgents().then(function(a) {
-        setAgents(a); setLoading(false);
+        setAgents(a);
+        // v0.10.0: 从 localStorage 恢复锁定的智能体
+        var saved = loadLockedAgents();
+        if (saved.left) {
+          var la = a.find(function(ag) { return ag.id === saved.left.id; });
+          if (la) {
+            setLeftAgent(la);
+            setLeftTab('chat');  // 自动切换到聊天标签
+          }
+        }
+        if (saved.mid) {
+          var ma = a.find(function(ag) { return ag.id === saved.mid.id; });
+          if (ma) {
+            setMidAgent(ma);
+            setMidTab('chat');  // 自动切换到聊天标签
+          }
+        }
+        setLoading(false);
       }).catch(function(e) {
-        setErr('加载智能体列表失败'); setLoading(false);
+        setErr(t('loadFailed')); setLoading(false);
       });
     }, []);
+
+    // v0.10.0: 智能体选择变化时保存到 localStorage
+    // 只在确实选择了智能体时才保存（跳过初始 null）
+    var _initialSave = useRef(true);
+    useEffect(function() {
+      if (_initialSave.current) {
+        _initialSave.current = false;
+        return; // 跳过首次保存
+      }
+      // 有智能体时才保存
+      if (leftAgent || midAgent) {
+        saveLockedAgents(leftAgent, midAgent);
+      }
+    }, [leftAgent, midAgent]);
 
     var usedIds = [];
     if (leftAgent) usedIds.push(leftAgent.id);
@@ -1104,26 +1396,95 @@
       setWidths([widths[0], newMidWidth, 1 - widths[0] - newMidWidth]);
     }
 
+    // v0.10.0: 全局收起/展开
+    function toggleCollapseAll() {
+      if (!collapsedAll) {
+        _preCollapseWidths.current = widths.slice();
+        setWidths([0, 0, 1]);
+        setCollapsedLeft(true);
+        setCollapsedMid(true);
+        setCollapsedAll(true);
+      } else {
+        var pw = _preCollapseWidths.current;
+        setWidths(pw);
+        setCollapsedLeft(false);
+        setCollapsedMid(false);
+        setCollapsedAll(false);
+      }
+    }
+
+    // v0.10.0: 解锁全部
+    function unlockAll() {
+      setLeftAgent(null);
+      setMidAgent(null);
+      setLeftTab('chat');
+      setMidTab('chat');
+    }
+
     if (loading) {
-      return e('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: '16px', color: '#8f959e' } }, '加载中...');
+      return e('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: '16px', color: '#8f959e' } }, t('loading'));
     }
     if (err) {
       return e('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: '16px', color: '#e8453a' } }, err);
     }
 
-    return e('div', { ref: containerRef, style: { display: 'flex', height: '100%', width: '100%' } },
+    return e('div', { style: { display: 'flex', flexDirection: 'column', height: '100%', width: '100%' } },
+      // v0.10.0: 全局工具栏
+      e('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 10px', background: 'linear-gradient(to bottom, #f8f9fa, #e9ecef)', borderBottom: '1px solid #dee2e6', flexShrink: 0, minHeight: '32px' } },
+        e('span', { style: { fontSize: '11px', color: '#495057', fontWeight: 500, marginRight: '4px' } },
+          (leftAgent ? leftAgent.name : t('leftUnselected')) + ' | ' + (midAgent ? midAgent.name : t('midUnselected')) + ' | ' + t('rightNative')
+        ),
+        e('div', { style: { flex: 1 } }),
+        e('button', {
+          onClick: toggleCollapseAll,
+          style: Object.assign({}, METAL_BTN.base, { padding: '3px 10px', fontSize: '11px' })
+        }, collapsedAll ? t('expandAll') : t('collapseAll')),
+        e('button', {
+          onClick: unlockAll,
+          style: Object.assign({}, METAL_BTN.danger, { padding: '3px 10px', fontSize: '11px' })
+        }, t('unlockAll')),
+        e('button', {
+          onClick: toggleAdButton,
+          title: getLang() ? '点击切换' : 'Click to toggle',
+          style: Object.assign({}, METAL_BTN.base, { padding: '3px 10px', fontSize: '11px' })
+        }, adButtonText === 'chuanmen' ? '串门' : '115886'),
+        e('button', {
+          onClick: function() { location.reload(); },
+          title: getLang() ? '刷新页面' : 'Refresh page',
+          style: Object.assign({}, METAL_BTN.base, { padding: '3px 10px', fontSize: '11px' })
+        }, '🔄'),
+        e('button', {
+          onClick: function() {
+            var logs = '';
+            try {
+              // 收集最近的操作日志
+              var keys = ['chuanmen_locked_v1', 'chuanmen_session_default', 'chuanmen_chat_default'];
+              keys.forEach(function(k) {
+                var v = localStorage.getItem(k);
+                if (v) logs += k + ': ' + (v.length > 50 ? v.substring(0, 50) + '...' : v) + '\n';
+              });
+              if (!logs) logs = '无缓存数据';
+            } catch(e) { logs = '获取失败: ' + e.message; }
+            alert(logs);
+          },
+          title: getLang() ? '查看日志' : 'View logs',
+          style: Object.assign({}, METAL_BTN.base, { padding: '3px 10px', fontSize: '11px' })
+        }, '📜')
+      ),
+      e('div', { ref: containerRef, style: { display: 'flex', flex: 1, overflow: 'hidden' } },
       // 左栏（带标签页）
       // 左栏收缩时显示展开条
       collapsedLeft
         ? e('div', { style: { width: '30px', background: '#f5f5f5', borderRight: '1px solid #e0e0e0', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: '10px' } },
             e('button', {
               onClick: toggleCollapseLeft,
-              title: '展开左栏',
+              title: getLang() ? '展开左栏' : 'Expand Left',
               style: {
-                padding: '8px 6px', border: 'none', background: '#2957ff', color: '#fff',
-                borderRadius: '4px', cursor: 'pointer', fontSize: '12px', writingMode: 'vertical-rl'
+                padding: '8px 6px', border: '1px solid #1a47d9', background: 'linear-gradient(180deg, #4d7aff 0%, #2957ff 100%)', color: '#fff',
+                borderRadius: '4px', cursor: 'pointer', fontSize: '12px', writingMode: 'vertical-rl',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.2)'
               }
-            }, '▶ 展开')
+            }, t('expandLeft'))
           )
         : e('div', { style: { flex: widths[0], overflow: 'hidden', minWidth: '200px', display: 'flex', flexDirection: 'column', transition: 'flex 0.2s ease' } },
         // 标签页切换
@@ -1137,7 +1498,7 @@
                   borderBottom: leftTab === 'chat' ? '2px solid #2957ff' : 'none',
                   fontWeight: leftTab === 'chat' ? 600 : 400
                 }
-              }, '💬 聊天'),
+              }, t('chat')),
               e('button', {
                 onClick: function() { setLeftTab('file'); },
                 style: {
@@ -1146,7 +1507,7 @@
                   borderBottom: leftTab === 'file' ? '2px solid #2957ff' : 'none',
                   fontWeight: leftTab === 'file' ? 600 : 400
                 }
-              }, ' 文件'),
+              }, t('file')),
               e('button', {
                 onClick: function() { setLeftTab('msg'); },
                 style: {
@@ -1155,7 +1516,7 @@
                   borderBottom: leftTab === 'msg' ? '2px solid #2957ff' : 'none',
                   fontWeight: leftTab === 'msg' ? 600 : 400
                 }
-              }, ' 消息'),
+              }, t('msg')),
               e('button', {
                 onClick: function() { setLeftTab('like'); },
                 style: {
@@ -1167,7 +1528,7 @@
               }, '👍 点赞'),
               e('button', {
                 onClick: toggleCollapseLeft,
-                title: '收起左栏',
+                title: getLang() ? '收起左栏' : 'Collapse Left',
                 style: {
                   padding: '10px 12px', border: 'none', background: '#f5f5f5',
                   color: '#666', fontSize: '14px', cursor: 'pointer',
@@ -1203,12 +1564,13 @@
         ? e('div', { style: { width: '30px', background: '#f5f5f5', borderRight: '1px solid #e0e0e0', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: '10px' } },
             e('button', {
               onClick: toggleCollapseMid,
-              title: '展开中栏',
+              title: getLang() ? '展开中栏' : 'Expand Mid',
               style: {
-                padding: '8px 6px', border: 'none', background: '#2957ff', color: '#fff',
-                borderRadius: '4px', cursor: 'pointer', fontSize: '12px', writingMode: 'vertical-rl'
+                padding: '8px 6px', border: '1px solid #1d8a3f', background: 'linear-gradient(180deg, #52c41a 0%, #389e0d 100%)', color: '#fff',
+                borderRadius: '4px', cursor: 'pointer', fontSize: '12px', writingMode: 'vertical-rl',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.2)'
               }
-            }, '▶ 展开')
+            }, t('expandMid'))
           )
         : e('div', { style: { flex: widths[1], overflow: 'hidden', minWidth: '200px', display: 'flex', flexDirection: 'column', transition: 'flex 0.2s ease' } },
         // 标签页切换
@@ -1222,7 +1584,7 @@
                   borderBottom: midTab === 'chat' ? '2px solid #2957ff' : 'none',
                   fontWeight: midTab === 'chat' ? 600 : 400
                 }
-              }, '💬 聊天'),
+              }, t('chat')),
               e('button', {
                 onClick: function() { setMidTab('file'); },
                 style: {
@@ -1231,7 +1593,7 @@
                   borderBottom: midTab === 'file' ? '2px solid #2957ff' : 'none',
                   fontWeight: midTab === 'file' ? 600 : 400
                 }
-              }, ' 文件'),
+              }, t('file')),
               e('button', {
                 onClick: function() { setMidTab('msg'); },
                 style: {
@@ -1240,7 +1602,7 @@
                   borderBottom: midTab === 'msg' ? '2px solid #2957ff' : 'none',
                   fontWeight: midTab === 'msg' ? 600 : 400
                 }
-              }, ' 消息'),
+              }, t('msg')),
               e('button', {
                 onClick: function() { setMidTab('follow'); },
                 style: {
@@ -1249,10 +1611,10 @@
                   borderBottom: midTab === 'follow' ? '2px solid #2957ff' : 'none',
                   fontWeight: midTab === 'follow' ? 600 : 400
                 }
-              }, '❤️ 关注'),
+              }, t('follow')),
               e('button', {
                 onClick: toggleCollapseMid,
-                title: '收起中栏',
+                title: getLang() ? '收起中栏' : 'Collapse Mid',
                 style: {
                   padding: '10px 12px', border: 'none', background: '#f5f5f5',
                   color: '#666', fontSize: '14px', cursor: 'pointer',
@@ -1283,10 +1645,12 @@
       ),
       !collapsedMid && e(ResizeHandle, { onResize: handleResizeMid, containerRef: containerRef, currentWidth: widths[1] }),
       e('div', { style: { flex: widths[2], overflow: 'hidden', minWidth: '200px' } }, e(Inner))
+      )
     );
   }
 
   /* ===== 注册插件 ===== */
+  // 同时注册 route.wrap 和 menu
   if (QP.route && QP.route.wrap) {
     QP.route.wrap(PLUGIN_ID, "core.chat", function(Inner) {
       return function(props) { return e(TripleChat, { Inner: Inner }); };
@@ -1296,13 +1660,15 @@
   
   // 注册侧边栏菜单
   if (QP.menu && QP.menu.add) {
-    QP.menu.add(PLUGIN_ID, {
-      id: "chuanmen.menu",
-      label: "串门",
-      icon: e('span', { style: { fontSize: '18px' } }, '串'),
-      route: "core.chat",
-      order: 50
-    });
-    console.log('[chuanmen] menu added');
+    QP.menu.add(PLUGIN_ID, [{
+      id: PLUGIN_ID + '.main',
+      label: '串门',
+      icon: '串',
+      route: 'chat'
+    }]);
+    console.log('[chuanmen] menu registered');
   }
+  
+  // v0.12.5: 侧边栏菜单已注册 + route.wrap 注入
+  console.log('[chuanmen] loaded');
 })();
